@@ -59,6 +59,7 @@ test('a chat streams its text after naming who answers, and returns the whole an
   const events: string[] = [];
   const response = await webSession(config(fetch)).chat({
     messages: [{ role: 'system', content: 'Be brief' }, { role: 'user', content: 'A calm book' }],
+    tools: [{ name: 'search', description: 'Search the books', inputSchema: { type: 'object' } }],
     options: { maxTokens: 50, toolChoice: { name: 'search' }, responseFormat: { type: 'json' } },
     onStart: (start: ChatStart) => events.push(`start ${start.providerName} ${start.model}`),
     onText: (delta) => events.push(delta),
@@ -120,10 +121,39 @@ test('one tool call at a time sends parallel_tool_calls with the tools, and neve
   const session = webSession(config(fetch));
   const tools = [{ name: 'search', description: 'Search the books', inputSchema: { type: 'object' } }];
   const messages = [{ role: 'user' as const, content: 'A calm book' }];
-  await session.chat({ messages, tools, options: { parallelToolCalls: false } });
+  await session.chat({ messages, tools, options: { toolChoice: 'auto', parallelToolCalls: false } });
   await session.chat({ messages, options: { parallelToolCalls: false } });
+  assert.equal(calls[0].body.tool_choice, 'auto');
   assert.equal(calls[0].body.parallel_tool_calls, false);
   assert.equal(Object.hasOwn(calls[1].body, 'parallel_tool_calls'), false);
+});
+
+test('chat sends no optional tool settings for an empty or missing tool list', async () => {
+  const { fetch, calls } = played([stream(TEXT_ANSWER), stream(TEXT_ANSWER)]);
+  const session = webSession(config(fetch));
+  const messages = [{ role: 'user' as const, content: 'A calm book' }];
+  await session.chat({ messages, options: { toolChoice: 'auto', parallelToolCalls: false } });
+  await session.chat({ messages, tools: [], options: { toolChoice: 'none', parallelToolCalls: false } });
+  for (const { body } of calls) {
+    assert.equal('tools' in body, false);
+    assert.equal('tool_choice' in body, false);
+    assert.equal('parallel_tool_calls' in body, false);
+  }
+});
+
+test('chat refuses a mandatory tool choice without tools before contacting the provider', async () => {
+  const { fetch, calls } = played([stream(TEXT_ANSWER)]);
+  const session = webSession(config(fetch));
+  const messages = [{ role: 'user' as const, content: 'A calm book' }];
+  for (const tools of [undefined, []]) {
+    for (const toolChoice of ['required', { name: 'search' }] as const) {
+      await assert.rejects(session.chat({ messages, tools, options: { toolChoice } }), {
+        status: 400,
+        message: 'A mandatory tool choice needs at least one declared tool',
+      });
+    }
+  }
+  assert.equal(calls.length, 0);
 });
 
 // A tool source that keeps the calls it ran.

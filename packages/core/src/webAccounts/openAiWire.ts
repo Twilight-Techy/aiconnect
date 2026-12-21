@@ -12,6 +12,7 @@ import type {
 } from '../types.ts';
 import { parseToolArguments } from '../toolArguments.ts';
 import { toolResultText } from '../toolResults.ts';
+import { WalletRequestError } from '../walletProvider.ts';
 
 // The name OpenAI requires on a JSON schema, for a site that gave its schema none.
 const SCHEMA_NAME = 'answer';
@@ -138,15 +139,21 @@ function wireResponseFormat(format?: ResponseFormat) {
 // Fields left undefined are dropped by the JSON encoding.
 export function requestBody(model: string, request: ChatRequest): Record<string, unknown> {
   const options = request.options ?? {};
+  const tools = request.tools?.length ? request.tools.map(wireTool) : undefined;
+  const { toolChoice } = options;
+  if (!tools && (toolChoice === 'required' || typeof toolChoice === 'object')) {
+    throw new WalletRequestError('A mandatory tool choice needs at least one declared tool', 400);
+  }
+
   return {
     model,
     stream: true,
     stream_options: { include_usage: true },
     messages: wireMessages(request.messages),
-    tools: request.tools?.length ? request.tools.map(wireTool) : undefined,
-    tool_choice: wireToolChoice(options.toolChoice),
-    // Sent only with tools, since a provider refuses it without them.
-    parallel_tool_calls: request.tools?.length ? options.parallelToolCalls : undefined,
+    // Providers that require tools for these options reject otherwise valid text-only requests.
+    tools,
+    tool_choice: tools ? wireToolChoice(toolChoice) : undefined,
+    parallel_tool_calls: tools ? options.parallelToolCalls : undefined,
     response_format: wireResponseFormat(options.responseFormat),
     max_tokens: options.maxTokens,
     temperature: options.temperature,
