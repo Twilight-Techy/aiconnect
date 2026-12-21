@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mastra pickup desk</title>
+    <script type="module" src="/page.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Mastra pickup desk</h1>
+      <p>Connect AI Wallet, then ask about one of the fictional pickup desks.</p>
+      <button id="connect" type="button">Connect AI Wallet</button>
+      <p id="connection" role="status"></p>
+      <form>
+        <label for="question">Question</label>
+        <input id="question" name="question" value="When is the Riverside pickup desk open?" required>
+        <button id="ask" disabled>Ask</button>
+      </form>
+      <p id="tool" role="status"></p>
+      <p id="answer" role="status"></p>
+    </main>
+  </body>
+</html>
